@@ -1,0 +1,10 @@
+#!/usr/bin/env php
+<?php
+require __DIR__.'/vendor/autoload.php';
+require __DIR__.'/vendor/yiisoft/yii2/Yii.php';
+$app = new yii\console\Application([
+    'id'=>'atlas-cli', 'basePath'=>__DIR__, 'controllerNamespace'=>'app\commands',
+    'components'=>['db'=>require __DIR__.'/config/db.php'],
+    'modules'=>class_exists(yii\gii\Module::class) ? ['gii'=>['class'=>yii\gii\Module::class]] : [],
+]);
+exit($app->run());

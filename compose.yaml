@@ -1,0 +1,39 @@
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_DB: atlas
+      POSTGRES_USER: atlas
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-atlas_local}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atlas -d atlas -h 127.0.0.1"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  app:
+    build: .
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      DB_DSN: "pgsql:host=db;port=5432;dbname=atlas"
+      DB_USER: atlas
+      DB_PASSWORD: ${DB_PASSWORD:-atlas_local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-AtlasAdmin!2026}
+      USER_PASSWORD: ${USER_PASSWORD:-AtlasGuest!2026}
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/api/regions') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - photos:/app/web/uploads
+      - state:/app/runtime
+volumes:
+  pgdata:
+  photos:
+  state:

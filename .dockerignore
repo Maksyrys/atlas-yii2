@@ -1,0 +1,12 @@
+.git
+.gitignore
+.gitattributes
+.env
+.env.*
+auth.json
+vendor
+runtime
+web/uploads
+web/assets
+docs
+*.log

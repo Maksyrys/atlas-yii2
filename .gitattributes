@@ -1,0 +1,13 @@
+* text=auto
+*.php text eol=lf
+*.sql text eol=lf
+*.sh text eol=lf
+*.cmd text eol=crlf
+yii text eol=lf
+*.jpg binary
+*.png binary
+*.docx binary
+*.woff2 binary
+/web/lib/** linguist-vendored
+/web/js/nature.js linguist-generated
+/generated/** linguist-generated

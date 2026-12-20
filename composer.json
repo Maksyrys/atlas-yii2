@@ -1,0 +1,16 @@
+{
+  "name":"study/atlas",
+  "description":"Каталог природных достопримечательностей. ИЗ2, вариант 2.",
+  "type":"project",
+  "license":"proprietary",
+  "require":{
+    "php":">=8.2",
+    "ext-mbstring":"*",
+    "ext-fileinfo":"*",
+    "ext-pdo_pgsql":"*",
+    "yiisoft/yii2":"~2.0.53",
+    "yidas/yii2-composer-bower-skip":"^2.0"
+  },
+  "require-dev":{"yiisoft/yii2-gii":"~2.2.0"},
+  "config":{"allow-plugins":{"yiisoft/yii2-composer":true},"sort-packages":true}
+}
