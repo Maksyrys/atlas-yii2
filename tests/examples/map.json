@@ -1,0 +1,95 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": 1,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          42.44861,
+          43.34583
+        ]
+      },
+      "properties": {
+        "name": "Эльбрус",
+        "url": "/attractions/elbrus"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 2,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          34.4594,
+          44.805
+        ]
+      },
+      "properties": {
+        "name": "Джур-Джур",
+        "url": "/attractions/dzhur-dzhur"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 3,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          34.056,
+          44.4481
+        ]
+      },
+      "properties": {
+        "name": "Ай-Петри",
+        "url": "/attractions/ai-petri"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 4,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          42.6606,
+          43.1265
+        ]
+      },
+      "properties": {
+        "name": "Ушба",
+        "url": "/attractions/ushba"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 5,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          34.3442,
+          44.7564
+        ]
+      },
+      "properties": {
+        "name": "Ангарский перевал",
+        "url": "/attractions/angarsky"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 6,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          44.5167,
+          42.7
+        ]
+      },
+      "properties": {
+        "name": "Казбек",
+        "url": "/attractions/kazbek"
+      }
+    }
+  ]
+}

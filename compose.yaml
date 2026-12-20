@@ -1,3 +1,5 @@
+name: atlas
+
 services:
   db:
     image: postgres:17-bookworm

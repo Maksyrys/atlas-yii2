@@ -3,210 +3,223 @@
 namespace app\services;
 
 use Yii;
-use app\models\{Attraction,AttractionPhoto,AppUser};
-use yii\web\UploadedFile;
-use yii\validators\ImageValidator;
+use app\models\AppUser;
+use app\models\Attraction;
+use app\models\AttractionPhoto;
+use yii\db\ActiveRecord;
+use yii\db\Expression;
 use yii\db\IntegrityException;
+use yii\web\UploadedFile;
 
-/** Белый список полей, загрузка изображений и проверка целостности галереи. */
-class Editor
+final class Editor
 {
-    private array $added = [];
-    private array $obsolete = [];
+    private Images $images;
 
-    public static function fields($model): array
+    public function __construct()
     {
-        return match($model::tableName()) {
-            'app_user' => ['email','role','is_active'],
-            'attraction' => ['name','region_id','category_id','latitude','longitude','description','slug','status'],
-            'attraction_photo' => ['attraction_id','alt_text','sort_order'],
-            'favorite' => ['user_id','attraction_id'],
-            default => ['name','slug'],
+        $this->images = new Images();
+    }
+
+    public static function fields(ActiveRecord $model): array
+    {
+        return match ($model::tableName()) {
+            'app_user' => ['email', 'role', 'is_active'],
+            'attraction' => ['name', 'region_id', 'category_id', 'latitude', 'longitude', 'description', 'slug', 'status'],
+            'attraction_photo' => ['attraction_id', 'alt_text', 'sort_order'],
+            'favorite' => ['user_id', 'attraction_id'],
+            'region', 'category' => ['name', 'slug'],
         };
     }
 
-    private function image(UploadedFile $upload): string
+    private function fill(ActiveRecord $model, bool $suggest): void
     {
-        $validator = new ImageValidator([
-            'extensions' => ['jpg','jpeg','png','webp'],'mimeTypes' => ['image/jpeg','image/png','image/webp'],
-            'maxSize' => 5242880,'maxWidth' => 10000,'maxHeight' => 10000,'skipOnEmpty' => false,
-        ]);
-        if (!$validator->validate($upload, $error)) {
-            throw new \DomainException($error);
+        $values = Yii::$app->request->post();
+        $fields = self::fields($model);
+        if ($suggest) {
+            $fields = array_diff($fields, ['status', 'slug']);
         }
-        $url = '/uploads/'.bin2hex(random_bytes(16)).'.'.strtolower($upload->extension);
-        $path = Yii::getAlias('@webroot').$url;
-        if (!$upload->saveAs($path)) {
-            throw new \DomainException('Не удалось сохранить файл.');
-        }
-        $this->added[] = $url;
-        return $url;
-    }
 
-    private function clean(array $paths)
-    {
-        foreach ($paths as $url) {
-            if (!is_string($url) || !preg_match('~^/uploads/[a-f0-9]{32}\.(jpe?g|png|webp)$~D', $url)) {
+        foreach ($fields as $key) {
+            if (!array_key_exists($key, $values)) {
                 continue;
             }
-            $file = Yii::getAlias('@webroot').$url;
-            if (is_file($file)) {
-                @unlink($file);
+            if (!is_string($values[$key]) || str_contains($values[$key], "\0") || !mb_check_encoding($values[$key], 'UTF-8')) {
+                throw new \DomainException('Проверьте поле «' . $model->getAttributeLabel($key) . '».');
             }
+            $value = trim($values[$key]);
+            if (str_ends_with($key, '_id') && !Attraction::validId($value)) {
+                throw new \DomainException('Выберите существующую запись в поле «' . $model->getAttributeLabel($key) . '».');
+            }
+            $model->$key = in_array($key, ['latitude', 'longitude'], true) ? str_replace(',', '.', $value) : $value;
+        }
+
+        if ($model instanceof AppUser) {
+            $password = $values['password'] ?? '';
+            if ($model->isNewRecord || $password !== '') {
+                $model->setPassword($password);
+            }
+            if (!$model->isNewRecord && (int) $model->id === (int) Yii::$app->user->id && !$model->isAdmin) {
+                throw new \DomainException('Нельзя заблокировать себя или снять с себя роль администратора.');
+            }
+        }
+
+        if ($model instanceof Attraction) {
+            if ($model->isNewRecord) {
+                $model->author_id = Yii::$app->user->id;
+            }
+            if ($suggest) {
+                if ($model->getOldAttribute('status') === 'published' || (int) $model->author_id !== (int) Yii::$app->user->id) {
+                    throw new \DomainException('Редактирование недоступно.');
+                }
+                $model->status = 'pending';
+                if ($model->isNewRecord) {
+                    $model->slug = 'place-' . bin2hex(random_bytes(6));
+                }
+            }
+            $model->updated_at = new Expression('clock_timestamp()');
         }
     }
 
-    private function lock($model)
+    private function cover(Attraction|AttractionPhoto $model): void
     {
-        // Один и тот же родитель блокируется при публикации и изменении его фотографий.
-        $ids = match(true) {
-            $model instanceof Attraction => [$model->id],
-            $model instanceof AttractionPhoto => [$model->getOldAttribute('attraction_id'),$model->attraction_id],
-            default => [],
-        };
-        $ids = array_unique(array_filter($ids));
-        sort($ids);
-        foreach ($ids as $id) {
-            Yii::$app->db->createCommand('SELECT id FROM attraction WHERE id=:id FOR UPDATE', [':id' => $id])->queryScalar();
-        }
-        if ($model instanceof Attraction && !$model->isNewRecord) {
-            $current = Attraction::findOne($model->id);
-            if (!$current || $current->updated_at !== $model->getOldAttribute('updated_at')) {
-                throw new \DomainException('Запись изменилась. Откройте её заново.');
-            }
-        }
-        if ($model instanceof AppUser && !$model->isNewRecord && (int)$model->id === (int)Yii::$app->user->id
-            && (!$model->is_active || $model->role !== 'admin')) {
-            throw new \DomainException('Нельзя отключить свою учётную запись или снять с себя роль администратора.');
+        $key = $model instanceof Attraction ? 'preview_path' : 'file_path';
+        $file = UploadedFile::getInstanceByName('image');
+        if ($file) {
+            $this->images->retire($model->$key);
+            $model->$key = $this->images->store($file);
+        } elseif ($model->isNewRecord) {
+            throw new \DomainException('Выберите изображение JPG, PNG или WebP до 5 МБ.');
         }
     }
 
-    private function gallery($id)
+    private function saveRow(ActiveRecord $row): void
     {
-        if ($id && Attraction::find()->where(['id' => $id,'status' => 'published'])->exists()
+        if (!$row->save()) {
+            throw new \DomainException(implode(' ', $row->firstErrors));
+        }
+    }
+
+    private function checkGallery(int $id): void
+    {
+        if (Attraction::find()->where(['id' => $id, 'status' => 'published'])->exists()
             && !AttractionPhoto::find()->where(['attraction_id' => $id])->exists()) {
             throw new \DomainException('У опубликованного объекта должна остаться хотя бы одна дополнительная фотография.');
         }
     }
 
-    public function save($model, bool $suggest = false, bool $delete = false): bool
+    private function saveAttraction(Attraction $model): void
     {
+        $files = UploadedFile::getInstancesByName('gallery');
+        if (count($files) > 10) {
+            throw new \DomainException('За один раз можно добавить не более 10 фотографий.');
+        }
+        if ($model->isNewRecord && !$files) {
+            throw new \DomainException('Добавьте хотя бы одну дополнительную фотографию.');
+        }
+        $this->cover($model);
+        $this->saveRow($model);
+        if ($files) {
+            $order = (int) $model->getPhotos()->max('sort_order');
+            foreach ($files as $file) {
+                $photo = new AttractionPhoto();
+                $photo->attraction_id = $model->id;
+                $photo->sort_order = ++$order;
+                $photo->alt_text = $model->name . ' — фото ' . $order;
+                $photo->file_path = $this->images->store($file);
+                $this->saveRow($photo);
+            }
+        }
+        $this->checkGallery($model->id);
+    }
+
+    /** Порядок блокировки одинаков при переносе снимка в любую сторону. */
+    private function lockParents(AttractionPhoto $photo): array
+    {
+        $parents = array_unique(array_filter([$photo->getOldAttribute('attraction_id'), $photo->attraction_id]));
+        sort($parents, SORT_NUMERIC);
+        foreach ($parents as $id) {
+            $exists = Yii::$app->db->createCommand(
+                'SELECT id FROM attraction WHERE id = :id FOR UPDATE',
+                [':id' => $id]
+            )->queryScalar();
+            if (!$exists) {
+                throw new \DomainException('Объект не найден.');
+            }
+        }
+        return $parents;
+    }
+
+    private function remove(ActiveRecord $record): void
+    {
+        if ($record instanceof AppUser && (int) $record->id === (int) Yii::$app->user->id) {
+            throw new \DomainException('Нельзя удалить собственную учётную запись.');
+        }
+        if ($record instanceof Attraction) {
+            $this->images->retire($record->preview_path);
+            foreach ($record->photos as $photo) {
+                $this->images->retire($photo->file_path);
+            }
+        }
+        if ($record instanceof AttractionPhoto) {
+            $this->images->retire($record->file_path);
+        }
+        if ($record->delete() !== 1) {
+            throw new \DomainException('Запись уже удалена.');
+        }
+    }
+
+    public function save(ActiveRecord $model, bool $suggest = false, bool $delete = false): bool
+    {
+        $original = $model->isNewRecord ? null : $model->getOldAttributes();
+        $committed = false;
         $tx = Yii::$app->db->beginTransaction();
         try {
-            $new = $model->isNewRecord;
-            $oldParent = $model instanceof AttractionPhoto ? $model->getOldAttribute('attraction_id') : null;
             if (!$delete) {
-                $values = Yii::$app->request->post();
-                foreach (self::fields($model) as $key) {
-                    if ($suggest && in_array($key, ['status','slug'], true)) {
-                        continue;
-                    }
-                    if (isset($values[$key]) && is_string($values[$key])) {
-                        $model->$key = trim($values[$key]);
-                    }
-                }
+                $this->fill($model, $suggest);
             }
-            $this->lock($model);
+            $parents = $model instanceof AttractionPhoto ? $this->lockParents($model) : [];
+            if (!$model->isNewRecord) {
+                Revision::check($model);
+            }
+
             if ($delete) {
-                if ($model instanceof AppUser && (int)$model->id === (int)Yii::$app->user->id) {
-                    throw new \DomainException('Нельзя удалить собственную учётную запись.');
-                }
-                if ($model instanceof Attraction) {
-                    $this->obsolete[] = $model->preview_path;
-                    foreach ($model->photos as $p) {
-                        $this->obsolete[] = $p->file_path;
-                    }
-                }
-                if ($model instanceof AttractionPhoto) {
-                    $this->obsolete[] = $model->file_path;
-                }
-                $model->delete();
+                $this->remove($model);
+            } elseif ($model instanceof Attraction) {
+                $this->saveAttraction($model);
             } else {
-                if ($model instanceof AppUser) {
-                    $pw = Yii::$app->request->post('password', '');
-                    if ($new || $pw !== '') {
-                        $model->setPassword($pw);
-                    }
+                if ($model instanceof AttractionPhoto) {
+                    $this->cover($model);
                 }
-                if ($model instanceof Attraction || $model instanceof AttractionPhoto) {
-                    $key = $model instanceof Attraction ? 'preview_path' : 'file_path';
-                    $cover = UploadedFile::getInstanceByName('image');
-                    if ($cover) {
-                        $this->obsolete[] = $model->$key;
-                        $model->$key = $this->image($cover);
-                    } elseif ($new) {
-                        throw new \DomainException('Выберите изображение JPG, PNG или WebP до 5 МБ.');
-                    }
-                }
-                if ($model instanceof Attraction) {
-                    if ($new) {
-                        $model->author_id = Yii::$app->user->id;
-                    }
-                    if ($suggest) {
-                        if (!$new && ($model->getOldAttribute('status') === 'published' || (int)$model->author_id !== (int)Yii::$app->user->id)) {
-                            throw new \DomainException('Редактирование недоступно.');
-                        }
-                        $model->status = 'pending';
-                        if ($new) {
-                            $model->slug = 'place-'.bin2hex(random_bytes(6));
-                        }
-                    }
-                    $model->updated_at = new \yii\db\Expression('clock_timestamp()');
-                }
-                if (!$model->save()) {
-                    throw new \DomainException('');
-                }
-                if ($model instanceof Attraction) {
-                    $files = UploadedFile::getInstancesByName('gallery');
-                    if (count($files) > 10) {
-                        throw new \DomainException('Выберите до десяти дополнительных фотографий.');
-                    }
-                    if ($new && !$files) {
-                        throw new \DomainException('Загрузите хотя бы одну дополнительную фотографию.');
-                    }
-                    $order = (int)$model->getPhotos()->max('sort_order');
-                    foreach ($files as $item) {
-                        $p = new AttractionPhoto();
-                        $p->file_path = $this->image($item);
-                        $p->sort_order = ++$order;
-                        $p->alt_text = $model->name.' — фото '.$order;
-                        $p->attraction_id = $model->id;
-                        if (!$p->save()) {
-                            throw new \DomainException(implode(' ', $p->firstErrors));
-                        }
-                    }
-                    $this->gallery($model->id);
-                }
+                $this->saveRow($model);
             }
-            $this->gallery($oldParent);
+
+            foreach ($parents as $id) {
+                $this->checkGallery($id);
+                Attraction::updateAll(['updated_at' => new Expression('clock_timestamp()')], ['id' => $id]);
+            }
             $tx->commit();
-        } catch (\Throwable $e) {
+            $committed = true;
+        } catch (\DomainException | IntegrityException $e) {
+            $message = $e instanceof IntegrityException
+                ? 'Запись уже существует или используется в другом разделе.'
+                : $e->getMessage();
+            if (!$model->hasErrors()) {
+                $model->addError('form', $message);
+            }
+        } finally {
             if ($tx->isActive) {
                 $tx->rollBack();
             }
-            $this->clean($this->added);
-            if ($e instanceof \DomainException) {
-                $msg = $e->getMessage();
-            } elseif ($e instanceof IntegrityException) {
-                $msg = 'Запись уже существует или на неё ссылаются другие записи.';
-            } else {
-                throw $e;
-            }
-            if ($msg !== '') {
-                $model->addError('form', $msg);
-            }
-            if (isset($new) && $new && !$model->isNewRecord) {
-                $model->setIsNewRecord(true);
-                if ($model->hasAttribute('id')) {
-                    $model->id = null;
+            $this->images->finish($committed);
+            if (!$committed) {
+                $model->setOldAttributes($original);
+                foreach (['id', 'preview_path', 'file_path', 'updated_at', 'password_hash'] as $field) {
+                    if ($model->hasAttribute($field)) {
+                        $model->$field = $original[$field] ?? null;
+                    }
                 }
             }
-            if (isset($key) && isset($cover) && $cover) {
-                $model->$key = $this->obsolete[0] ?? null;
-            }
-            return false;
         }
-        $this->clean($this->obsolete);
-        return true;
+        return $committed;
     }
 }

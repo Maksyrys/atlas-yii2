@@ -3,14 +3,19 @@
 namespace app\commands;
 
 use Yii;
-use app\models\{AppUser,Attraction,AttractionPhoto,Region,Category,Favorite};
+use app\models\AppUser;
+use app\models\Attraction;
+use app\models\AttractionPhoto;
+use app\models\Region;
+use app\models\Category;
+use app\models\Favorite;
 
 class SetupController extends \yii\console\Controller
 {
     public function actionIndex()
     {
         $root = Yii::getAlias('@app');
-        foreach (['runtime','web/uploads','web/assets'] as $d) {
+        foreach (['runtime', 'web/uploads', 'web/assets'] as $d) {
             \yii\helpers\FileHelper::createDirectory("$root/$d");
         }
         $key = "$root/runtime/cookie.key";
@@ -28,10 +33,10 @@ class SetupController extends \yii\console\Controller
                 return;
             }
             $users = [];
-            foreach (['admin','user'] as $role) {
+            foreach (['admin', 'user'] as $role) {
                 $u = new AppUser();
-                $u->email = $role.'@atlas.test';
-                $u->setPassword(getenv(strtoupper($role).'_PASSWORD') ?: ($role === 'admin' ? 'AtlasAdmin!2026' : 'AtlasGuest!2026'));
+                $u->email = $role . '@atlas.test';
+                $u->setPassword(getenv(strtoupper($role) . '_PASSWORD') ?: ($role === 'admin' ? 'AtlasAdmin!2026' : 'AtlasGuest!2026'));
                 $u->role = $role;
                 $u->is_active = true;
                 $this->insert($u);
@@ -69,6 +74,7 @@ class SetupController extends \yii\console\Controller
             $this->stdout("Справочники, карточки и две учебные учётные записи созданы.\n");
         });
     }
+
     private function insert($row)
     {
         if (!$row->save()) {

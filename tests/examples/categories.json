@@ -1,0 +1,27 @@
+[
+  {
+    "id": 1,
+    "name": "Горы",
+    "slug": "gory"
+  },
+  {
+    "id": 2,
+    "name": "Водопады",
+    "slug": "vodopady"
+  },
+  {
+    "id": 3,
+    "name": "Пещеры",
+    "slug": "peshchery"
+  },
+  {
+    "id": 4,
+    "name": "Перевалы",
+    "slug": "perevaly"
+  },
+  {
+    "id": 5,
+    "name": "Речные пороги",
+    "slug": "rechnye-porogi"
+  }
+]

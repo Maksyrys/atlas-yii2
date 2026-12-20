@@ -1,0 +1,85 @@
+{
+  "items": [
+    {
+      "id": 1,
+      "name": "Эльбрус",
+      "slug": "elbrus",
+      "region": "Кавказ",
+      "region_id": 2,
+      "category": "Горы",
+      "category_id": 1,
+      "latitude": 43.34583,
+      "longitude": 42.44861,
+      "preview": "/img/elbrus3.jpg",
+      "url": "/attractions/elbrus"
+    },
+    {
+      "id": 2,
+      "name": "Джур-Джур",
+      "slug": "dzhur-dzhur",
+      "region": "Крым",
+      "region_id": 1,
+      "category": "Водопады",
+      "category_id": 2,
+      "latitude": 44.805,
+      "longitude": 34.4594,
+      "preview": "/img/jur0.jpg",
+      "url": "/attractions/dzhur-dzhur"
+    },
+    {
+      "id": 3,
+      "name": "Ай-Петри",
+      "slug": "ai-petri",
+      "region": "Крым",
+      "region_id": 1,
+      "category": "Горы",
+      "category_id": 1,
+      "latitude": 44.4481,
+      "longitude": 34.056,
+      "preview": "/img/ai0.jpg",
+      "url": "/attractions/ai-petri"
+    },
+    {
+      "id": 4,
+      "name": "Ушба",
+      "slug": "ushba",
+      "region": "Кавказ",
+      "region_id": 2,
+      "category": "Горы",
+      "category_id": 1,
+      "latitude": 43.1265,
+      "longitude": 42.6606,
+      "preview": "/img/ushba3.jpg",
+      "url": "/attractions/ushba"
+    },
+    {
+      "id": 5,
+      "name": "Ангарский перевал",
+      "slug": "angarsky",
+      "region": "Крым",
+      "region_id": 1,
+      "category": "Перевалы",
+      "category_id": 4,
+      "latitude": 44.7564,
+      "longitude": 34.3442,
+      "preview": "/img/pass0.jpg",
+      "url": "/attractions/angarsky"
+    },
+    {
+      "id": 6,
+      "name": "Казбек",
+      "slug": "kazbek",
+      "region": "Кавказ",
+      "region_id": 2,
+      "category": "Горы",
+      "category_id": 1,
+      "latitude": 42.7,
+      "longitude": 44.5167,
+      "preview": "/img/kazbek6.jpg",
+      "url": "/attractions/kazbek"
+    }
+  ],
+  "total": 6,
+  "page": 1,
+  "limit": 12
+}

@@ -3,14 +3,19 @@
 namespace app\controllers;
 
 use Yii;
-use app\models\{Attraction,Category,Region,Favorite,AppUser};
-use yii\web\{NotFoundHttpException,Response};
+use app\models\Attraction;
+use app\models\Category;
+use app\models\Region;
+use app\models\Favorite;
+use app\models\AppUser;
+use yii\web\NotFoundHttpException;
+use yii\web\Response;
 
 class SiteController extends \yii\web\Controller
 {
     public function behaviors()
     {
-        return ['verbs' => ['class' => \yii\filters\VerbFilter::class,'actions' => ['logout' => ['POST']]]];
+        return ['verbs' => ['class' => \yii\filters\VerbFilter::class, 'actions' => ['logout' => ['POST']]]];
     }
 
     public function actionIndex()
@@ -20,40 +25,65 @@ class SiteController extends \yii\web\Controller
         if (($filters['order'] ?? '') === 'name') {
             $query->orderBy(['name' => SORT_ASC]);
         }
-        $data = new \yii\data\ActiveDataProvider(['query' => $query,'pagination' => ['pageSize' => 9],'sort' => false]);
+        $data = new \yii\data\ActiveDataProvider(['query' => $query, 'pagination' => ['pageSize' => 9], 'sort' => false]);
         return $this->render('index', compact('data', 'filters'));
     }
 
     public function actionView($slug)
     {
         $model = Attraction::catalog()->andWhere(['slug' => $slug])->one() ?? throw new NotFoundHttpException('Карточка недоступна.');
-        $saved = !Yii::$app->user->isGuest && Favorite::find()->where(['user_id' => Yii::$app->user->id,'attraction_id' => $model->id])->exists();
+        $saved = !Yii::$app->user->isGuest && Favorite::find()->where(['user_id' => Yii::$app->user->id, 'attraction_id' => $model->id])->exists();
         return $this->render('view', compact('model', 'saved'));
     }
+
+    private function directory(string $table, string $field, string $title)
+    {
+        // Один запрос на весь справочник, включая категории без опубликованных объектов.
+        $totals = (new \yii\db\Query())
+            ->from('attraction')
+            ->select([$field, 'total' => 'COUNT(*)', 'first_id' => 'MIN(id)'])
+            ->where(['status' => 'published'])
+            ->groupBy($field);
+        $entries = (new \yii\db\Query())
+            ->from(['d' => $table])
+            ->select(['d.id', 'd.name', 'p.preview_path', 't.total'])
+            ->leftJoin(['t' => $totals], "t.$field = d.id")
+            ->leftJoin(['p' => 'attraction'], 'p.id = t.first_id')
+            ->orderBy('d.name')
+            ->all();
+        return $this->render('directory', compact('entries', 'field', 'title'));
+    }
+
     public function actionRegions()
     {
-        return $this->render('directory', ['class' => Region::class,'field' => 'region_id','title' => 'Местности']);
+        return $this->directory(Region::tableName(), 'region_id', 'Местности');
     }
+
     public function actionCategories()
     {
-        return $this->render('directory', ['class' => Category::class,'field' => 'category_id','title' => 'Категории']);
+        return $this->directory(Category::tableName(), 'category_id', 'Категории');
     }
+
     public function actionMap()
     {
         return $this->render('map', ['items' => Attraction::catalog(Yii::$app->request->get())->all()]);
     }
+
     public function actionCredits()
     {
         return $this->render('credits');
     }
+
     public function actionLogin()
     {
         return $this->auth(false);
     }
+
     public function actionSignup()
     {
         return $this->auth(true);
     }
+
     public function actionLogout()
     {
         Yii::$app->user->logout();
@@ -71,8 +101,11 @@ class SiteController extends \yii\web\Controller
             $input = Yii::$app->request->post();
             $email = strtolower(trim(is_string($input['email'] ?? null) ? $input['email'] : ''));
             $password = $input['password'] ?? '';
-            if (!is_string($password) || str_contains($password, chr(0))) {
+            if (!is_string($password) || strlen($password) > 72 || str_contains($password, chr(0))) {
                 $password = '';
+            }
+            if (!mb_check_encoding($email, 'UTF-8') || str_contains($email, chr(0)) || strlen($email) > 254) {
+                $email = '';
             }
             if ($signup) {
                 $user = new AppUser();
@@ -90,7 +123,7 @@ class SiteController extends \yii\web\Controller
                     $error = 'Адрес уже занят.';
                 }
             } else {
-                $user = AppUser::findOne(['email' => $email,'is_active' => true]);
+                $user = AppUser::findOne(['email' => $email, 'is_active' => true]);
                 if (!$user || !Yii::$app->security->validatePassword($password, $user->password_hash)) {
                     $error = 'Неверная почта или пароль.';
                 }
@@ -110,8 +143,8 @@ class SiteController extends \yii\web\Controller
         $message = $status === 500 ? 'Ошибка при обработке запроса.' : ($e->getMessage() ?: 'Страница недоступна.');
         if (str_starts_with(Yii::$app->request->pathInfo, 'api/')) {
             Yii::$app->response->format = Response::FORMAT_JSON;
-            return ['status' => $status,'message' => $message];
+            return ['status' => $status, 'message' => $message];
         }
-        return $this->render('error', compact('status','message'));
+        return $this->render('error', compact('status', 'message'));
     }
 }

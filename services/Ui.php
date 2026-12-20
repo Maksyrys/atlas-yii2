@@ -2,26 +2,31 @@
 
 namespace app\services;
 
-use yii\helpers\{Html};
-use app\models\{Region,Category,AppUser,Attraction};
+use yii\helpers\Html;
+use app\models\Region;
+use app\models\Category;
+use app\models\AppUser;
+use app\models\Attraction;
 
 class Ui
 {
     public static function options($key)
     {
         return match($key) {
-            'region_id' => Region::find()->orderBy('name')->select(['name','id'])->indexBy('id')->column(),
-            'category_id' => Category::find()->orderBy('name')->select(['name','id'])->indexBy('id')->column(),
-            'user_id' => AppUser::find()->orderBy('email')->select(['email','id'])->indexBy('id')->column(),
-            'attraction_id' => Attraction::find()->orderBy('name')->select(['name','id'])->indexBy('id')->column(),
-            'status' => Attraction::STATES,'role' => ['user' => 'Пользователь','admin' => 'Администратор'],
-            'is_active' => [1 => 'Активен',0 => 'Заблокирован'],
+            'region_id' => Region::find()->orderBy('name')->select(['name', 'id'])->indexBy('id')->column(),
+            'category_id' => Category::find()->orderBy('name')->select(['name', 'id'])->indexBy('id')->column(),
+            'user_id' => AppUser::find()->orderBy('email')->select(['email', 'id'])->indexBy('id')->column(),
+            'attraction_id' => Attraction::find()->orderBy('name')->select(['name', 'id'])->indexBy('id')->column(),
+            'status' => Attraction::STATES,'role' => ['user' => 'Пользователь', 'admin' => 'Администратор'],
+            'is_active' => [1 => 'Активен', 0 => 'Заблокирован'],
         };
     }
+
     public static function badge($status)
     {
-        return Html::tag('span', Attraction::STATES[$status], ['class' => 'state '.$status]);
+        return Html::tag('span', Attraction::STATES[$status], ['class' => 'state ' . $status]);
     }
+
     public static function icon($name)
     {
         $path = match($name) {
@@ -33,6 +38,6 @@ class Ui
             'arrow' => 'M4 12h16 M13 5l7 7-7 7',
             'camera' => 'M3 7h4l2-3h6l2 3h4v13H3z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
         };
-        return '<svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'.$path.'"/></svg>';
+        return '<svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . $path . '"/></svg>';
     }
 }
